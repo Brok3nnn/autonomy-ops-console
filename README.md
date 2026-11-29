@@ -247,4 +247,4 @@ The code is [MIT](LICENSE) © 2026 Balint Vitan. The data files in `public/data/
 
 ## About
 
-Built by [Balint Vitan](https://github.com/Brok3nnn), with AI-assisted tooling.
+We built it as a student team in WU Vienna's Venture Building course (summer semester 2026), as the working prototype of our project, with AI-assisted tooling. Maintained by [Balint Vitan](https://github.com/Brok3nnn).
