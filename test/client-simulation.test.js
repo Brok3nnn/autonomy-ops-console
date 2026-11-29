@@ -33,11 +33,17 @@ import {
   prepareBoundary,
   routeStaysInsideBoundary,
 } from "../public/js/lib/geo.js";
-import { nearestNodeId, nextSparkline, sparklinePath } from "../public/js/lib/telemetry.js";
+import {
+  nearestNodeId,
+  nextSparkline,
+  nodeThroughputGbps,
+  sparklinePath,
+} from "../public/js/lib/telemetry.js";
 import {
   advanceOffset,
   computeProgress,
   createVehicles,
+  incidentVehicles,
   nextAlert,
   releaseEmergencyLatch,
   resolveVehicleHealth,
@@ -286,6 +292,23 @@ describe("authority signals", () => {
   });
 });
 
+describe("incident board", () => {
+  it("lists Emergency before Warning vehicles and leaves out the rest", () => {
+    const vehicles = [
+      { id: "AV-004", health: "warn" },
+      { id: "AV-003", health: "ok" },
+      { id: "AV-002", health: "critical" },
+      { id: "AV-001", health: "warn" },
+      { id: "AV-000", health: "critical" },
+    ];
+    assert.deepEqual(
+      incidentVehicles(vehicles).map((vehicle) => vehicle.id),
+      ["AV-000", "AV-002", "AV-001", "AV-004"],
+    );
+    assert.deepEqual(incidentVehicles([{ id: "AV-003", health: "ok" }]), []);
+  });
+});
+
 describe("formatting and telemetry helpers", () => {
   it("formats text for the UI", () => {
     assert.equal(escapeHtml(`<b title="x">&'`), "&lt;b title=&quot;x&quot;&gt;&amp;&#39;");
@@ -301,6 +324,14 @@ describe("formatting and telemetry helpers", () => {
       "2 h ago",
       "2 h 5 min ago",
     ]);
+  });
+
+  it("derives node throughput from capacity, load and link integrity", () => {
+    assert.equal(nodeThroughputGbps(40, 50, 100), 20);
+    assert.equal(nodeThroughputGbps(100, 30, 50), 15);
+    assert.equal(nodeThroughputGbps(10, 250, 100), 10);
+    assert.equal(nodeThroughputGbps(10, 80, 0), 0);
+    assert.equal(new Set(TX_NODES.map((node) => node.capacityGbps)).size, TX_NODES.length);
   });
 
   it("assigns units to the nearest node and keeps sparklines in range", () => {

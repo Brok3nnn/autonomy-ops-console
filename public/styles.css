@@ -673,10 +673,12 @@ h1 {
   border-bottom: 1px solid rgba(141, 162, 185, 0.15);
 }
 
-.approval-panel-head h4 {
+.approval-panel-head h2 {
   margin: 0.12rem 0 0;
   font-size: 0.92rem;
   letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--ink);
 }
 
 .approval-state-badge {
@@ -1328,16 +1330,16 @@ body.is-transmission-mode .map-stage {
 .flight-strip-item.is-critical {
   border: 1px solid rgba(255, 75, 92, 0.3);
 }
-.flight-strip-item.is-ok {
-  border: 1px solid rgba(46, 194, 126, 0.3);
+.flight-strip-item.is-warn {
+  border: 1px solid rgba(246, 178, 63, 0.3);
 }
 .flight-strip-item.is-critical:hover {
   background: rgba(19, 30, 45, 0.9);
   border-color: rgba(255, 75, 92, 0.6);
 }
-.flight-strip-item.is-ok:hover {
+.flight-strip-item.is-warn:hover {
   background: rgba(19, 30, 45, 0.9);
-  border-color: rgba(46, 194, 126, 0.6);
+  border-color: rgba(246, 178, 63, 0.6);
 }
 
 .strip-main-row {
@@ -1366,10 +1368,10 @@ body.is-transmission-mode .map-stage {
   background: rgba(255, 75, 92, 0.15);
   color: #ff9ea8;
 }
-.flight-strip-item.is-ok .strip-id-box {
-  border: 1px solid rgba(46, 194, 126, 0.8);
-  background: rgba(46, 194, 126, 0.15);
-  color: #2ec27e;
+.flight-strip-item.is-warn .strip-id-box {
+  border: 1px solid rgba(246, 178, 63, 0.8);
+  background: rgba(246, 178, 63, 0.15);
+  color: #f6b23f;
 }
 
 .live-dot {
@@ -1382,9 +1384,9 @@ body.is-transmission-mode .map-stage {
   box-shadow: 0 0 8px #ff4b5c;
   animation: pulse-dot 1.5s infinite alternate;
 }
-.flight-strip-item.is-ok .live-dot {
-  background: #2ec27e;
-  box-shadow: 0 0 8px #2ec27e;
+.flight-strip-item.is-warn .live-dot {
+  background: #f6b23f;
+  box-shadow: 0 0 8px #f6b23f;
   opacity: 0.5;
 }
 @keyframes pulse-dot {
@@ -1413,8 +1415,8 @@ body.is-transmission-mode .map-stage {
 .flight-strip-item.is-critical .strip-waterfall {
   color: #ffc9cf;
 }
-.flight-strip-item.is-ok .strip-waterfall {
-  color: #2ec27e;
+.flight-strip-item.is-warn .strip-waterfall {
+  color: #f6b23f;
 }
 
 .waterfall-dot {
@@ -1425,8 +1427,8 @@ body.is-transmission-mode .map-stage {
 .flight-strip-item.is-critical .waterfall-dot {
   background: rgba(255, 75, 92, 0.5);
 }
-.flight-strip-item.is-ok .waterfall-dot {
-  background: rgba(46, 194, 126, 0.5);
+.flight-strip-item.is-warn .waterfall-dot {
+  background: rgba(246, 178, 63, 0.5);
 }
 
 .waterfall-line {
@@ -1436,8 +1438,8 @@ body.is-transmission-mode .map-stage {
 .flight-strip-item.is-critical .waterfall-line {
   background: rgba(255, 75, 92, 0.3);
 }
-.flight-strip-item.is-ok .waterfall-line {
-  background: rgba(46, 194, 126, 0.3);
+.flight-strip-item.is-warn .waterfall-line {
+  background: rgba(246, 178, 63, 0.3);
 }
 
 .strip-timer {
@@ -1449,8 +1451,8 @@ body.is-transmission-mode .map-stage {
 .flight-strip-item.is-critical .strip-timer {
   color: #ff9ea8;
 }
-.flight-strip-item.is-ok .strip-timer {
-  color: #2ec27e;
+.flight-strip-item.is-warn .strip-timer {
+  color: #f6b23f;
   font-size: 1rem;
   opacity: 0.8;
 }
@@ -1837,6 +1839,13 @@ body.is-transmission-mode .map-stage {
 .incident-empty {
   opacity: 0.6;
   padding: 2rem;
+}
+
+.inspector-empty-state {
+  padding: 2rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
 }
 
 .node-header-row {

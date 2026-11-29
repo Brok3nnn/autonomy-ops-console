@@ -140,23 +140,23 @@
             <p id="approvalMapAction" class="mono">Action: --</p>
             <p id="approvalMapSource" class="mono">Source: --</p>
           </aside>
-
-          <aside id="emergencyNotice" class="emergency-notice" hidden aria-live="assertive"></aside>
         </section>
 
         <section id="viewIncidents" class="standalone-stage" hidden>
           <header class="section-head">
-            <p class="label">System Overrides</p>
-            <h2>Incident Resolution Center</h2>
-            <p class="mono">Manage critical fleet anomalies via direct command link.</p>
+            <p class="label">Incident Handling</p>
+            <h2>Vehicles Needing Attention</h2>
+            <p class="mono">
+              Vehicles in Emergency or Warning state. Open a row for details and actions.
+            </p>
           </header>
 
           <div class="flight-strip-board">
             <div class="flight-strip-header mono">
-              <span>Sys ID</span>
-              <span>Telemetry Decay</span>
-              <span>Diagnostic Waterfall</span>
-              <span>T-Minus / Lock</span>
+              <span>Vehicle</span>
+              <span>Telemetry</span>
+              <span>Status</span>
+              <span>Stopped for</span>
             </div>
             <ul id="incidentList" class="flight-strip-list"></ul>
           </div>
@@ -174,6 +174,8 @@
             <div id="txNodeInspector" class="node-inspector"></div>
           </div>
         </section>
+
+        <aside id="emergencyNotice" class="emergency-notice" hidden aria-live="assertive"></aside>
       </main>
 
       <aside class="rail rail-right">
@@ -182,7 +184,7 @@
             <div class="approval-panel-head">
               <div>
                 <p class="label">Area Approval</p>
-                <h4 id="approvalSegmentName"></h4>
+                <h2 id="approvalSegmentName"></h2>
               </div>
               <div id="approvalSegmentBadge" class="approval-state-badge" hidden></div>
             </div>

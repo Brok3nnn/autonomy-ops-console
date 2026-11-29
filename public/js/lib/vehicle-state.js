@@ -39,6 +39,14 @@ export function resolveVehicleHealth(status, alert) {
   return base;
 }
 
+/** Vehicles that need attention: Emergency first, then Warning, each ordered by id. */
+export function incidentVehicles(vehicles) {
+  const rank = { critical: 0, warn: 1 };
+  return vehicles
+    .filter((vehicle) => vehicle.health in rank)
+    .sort((a, b) => rank[a.health] - rank[b.health] || a.id.localeCompare(b.id));
+}
+
 export function healthToOperationalState(health) {
   if (health === "ok") return "Good";
   if (health === "critical") return "Emergency";

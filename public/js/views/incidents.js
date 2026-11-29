@@ -1,8 +1,8 @@
-// Incident Handling: one strip per vehicle in Emergency or Good state
-// (Emergency first), with an expandable console of incident data.
+// Incident Handling: one strip per vehicle in Emergency or Warning state
+// (Emergency first), with an expandable panel of incident data and actions.
 
 import { CITY_NODES } from "../config.js";
-import { el } from "../dom.js";
+import { el, patchHtml } from "../dom.js";
 import { pushEvent } from "../feed.js";
 import {
   escapeHtml,
@@ -12,19 +12,16 @@ import {
 } from "../lib/format.js";
 import { getPointAtDistance, haversineMeters } from "../lib/geo.js";
 import { randomInt } from "../lib/random.js";
+import { incidentVehicles } from "../lib/vehicle-state.js";
 import { state } from "../state.js";
+import { showEmergencyNotice } from "../ui.js";
 
 /** vehicle id -> when its current emergency started (ms), for the strip timer. */
 const emergencyStartedAt = new Map();
-/** vehicle id -> simulated occupancy, fixed per vehicle. */
-const occupancy = new Map();
+/** vehicle id -> simulated number of occupants, fixed per vehicle. */
+const occupants = new Map();
 
-/** Vehicles shown on the board: everything except Warning, Emergency first. */
-export function incidentBoardVehicles(vehicles) {
-  return vehicles
-    .filter((vehicle) => vehicle.health !== "warn")
-    .sort((a, b) => Number(b.health === "critical") - Number(a.health === "critical"));
-}
+const ALERT_LABELS = { none: "None", warn: "Warning", critical: "Critical" };
 
 function nearestCityId(point) {
   let best = null;
@@ -35,67 +32,67 @@ function nearestCityId(point) {
   return best?.cityId;
 }
 
-function emergencyTimer(vehicle, nowMs) {
-  if (vehicle.health !== "critical") {
-    emergencyStartedAt.delete(vehicle.id);
-    return "NOMINAL";
-  }
+/** Time since the vehicle stopped as "MM:SS". */
+function stoppedFor(vehicle, nowMs) {
   if (!emergencyStartedAt.has(vehicle.id)) {
     // Emergencies found on first render get a plausible head start of up to a minute.
     emergencyStartedAt.set(vehicle.id, nowMs - randomInt(0, 60000));
   }
-  return `T - ${formatMinutesSeconds((nowMs - emergencyStartedAt.get(vehicle.id)) / 1000)}`;
+  return formatMinutesSeconds((nowMs - emergencyStartedAt.get(vehicle.id)) / 1000);
 }
 
 function dataRow(key, value, isAlert = false) {
   return `<div class="data-panel-row"><span class="data-key">${key}</span><span class="data-val ${isAlert ? "alert" : ""}">${escapeHtml(value)}</span></div>`;
 }
 
-function renderConsole(vehicle, isCritical) {
+function renderDetails(vehicle, isEmergency) {
   const corridor = state.corridors[vehicle.corridorId];
   const point = corridor ? getPointAtDistance(corridor, vehicle.offsetMeters) : null;
-  if (!occupancy.has(vehicle.id)) occupancy.set(vehicle.id, randomInt(1, 4));
+  if (!occupants.has(vehicle.id)) occupants.set(vehicle.id, randomInt(1, 4));
 
   return `
     <div class="strip-console">
       <div class="console-pane">
-        <span class="pane-label">Incident Data</span>
+        <span class="pane-label">Incident</span>
         <div class="data-panel-grid">
-          ${dataRow("Location", corridor ? formatCorridorLabel(corridor) : "Unknown sector")}
-          ${dataRow("Nearest Hub", point ? formatCityName(nearestCityId(point)) : "-")}
-          ${dataRow("Fleet ID", vehicle.id)}
-          ${dataRow("Priority", isCritical ? "LEVEL 1 CRITICAL" : "ROUTINE", isCritical)}
+          ${dataRow("Route", corridor ? formatCorridorLabel(corridor) : "Unknown")}
+          ${dataRow("Nearest city", point ? formatCityName(nearestCityId(point)) : "-")}
+          ${dataRow("Vehicle ID", vehicle.id)}
+          ${dataRow("Severity", isEmergency ? "Emergency" : "Warning", isEmergency)}
         </div>
       </div>
       <div class="console-pane">
-        <span class="pane-label">System State</span>
+        <span class="pane-label">Vehicle state</span>
         <div class="data-panel-grid">
-          ${dataRow("Drivetrain", isCritical ? "LOCKED (SAFETY)" : "ACTIVE", isCritical)}
-          ${dataRow("AI Core", isCritical ? "UNREACHABLE" : "SYNCED", isCritical)}
-          ${dataRow("Occupancy", `${occupancy.get(vehicle.id)} PAX`)}
-          ${dataRow("Last Speed", `${Math.round(vehicle.currentSpeedKmh)} km/h`)}
+          ${dataRow("Motion", isEmergency ? "Stopped, operator release needed" : "Driving", isEmergency)}
+          ${dataRow("Telemetry alert", ALERT_LABELS[vehicle.alert] ?? vehicle.alert, vehicle.alert === "critical")}
+          ${dataRow("Occupants", String(occupants.get(vehicle.id)))}
+          ${dataRow("Speed", `${Math.round(vehicle.currentSpeedKmh)} km/h`)}
         </div>
       </div>
       <div class="console-pane">
-        <span class="pane-label">Action Center</span>
+        <span class="pane-label">Actions</span>
         <div class="action-list">
-          <button type="button" class="simple-action-btn" data-incident-action="logs">[ View Diagnostic Logs ]</button>
-          ${isCritical ? '<button type="button" class="simple-action-btn priority" data-incident-action="dispatch">[ Authorize Dispatch ]</button>' : ""}
-          <button type="button" class="simple-action-btn" data-incident-action="close">[ Close View ]</button>
+          <button type="button" class="simple-action-btn" data-incident-action="logs">[ Request diagnostic log ]</button>
+          ${isEmergency ? '<button type="button" class="simple-action-btn priority" data-incident-action="dispatch">[ Authorize dispatch ]</button>' : ""}
+          <button type="button" class="simple-action-btn" data-incident-action="close">[ Close ]</button>
         </div>
       </div>
     </div>`;
 }
 
 function renderStrip(vehicle, nowMs) {
-  const isCritical = vehicle.health === "critical";
+  const isEmergency = vehicle.health === "critical";
   const isExpanded = state.incidents.expandedVehicleId === vehicle.id;
-  const sparkline = isCritical
+  const sparkline = isEmergency
     ? '<path d="M0,5 L30,5 L40,18 L60,18 L65,22 L100,22" fill="none" stroke="#ff4b5c" stroke-width="2" vector-effect="non-scaling-stroke"></path>'
-    : '<path d="M0,12 L100,12" fill="none" stroke="#2ec27e" stroke-width="2" vector-effect="non-scaling-stroke"></path>';
+    : '<path d="M0,12 L20,9 L35,15 L50,8 L65,14 L80,10 L100,13" fill="none" stroke="#f6b23f" stroke-width="2" vector-effect="non-scaling-stroke"></path>';
+  let cause = "TELEMETRY ALERT";
+  if (isEmergency) cause = "OPERATOR RELEASE NEEDED";
+  else if (vehicle.alert === "none") cause = "ON BLOCKED ROAD";
 
   return `
-    <li class="flight-strip-item ${isCritical ? "is-critical" : "is-ok"}" data-vehicle-id="${escapeHtml(vehicle.id)}">
+    <li class="flight-strip-item ${isEmergency ? "is-critical" : "is-warn"}" data-vehicle-id="${escapeHtml(vehicle.id)}">
       <div class="strip-main-row" data-incident-action="toggle" role="button" tabindex="0" aria-expanded="${isExpanded}">
         <div class="strip-id-block">
           <div class="live-dot"></div>
@@ -107,27 +104,36 @@ function renderStrip(vehicle, nowMs) {
         <div class="strip-waterfall">
           <div class="waterfall-dot"></div>
           <div class="waterfall-line"></div>
-          <span>${isCritical ? "BRAKE" : "AUTO"}</span>
+          <span>${isEmergency ? "STOPPED" : "DRIVING"}</span>
           <div class="waterfall-line"></div>
           <div class="waterfall-dot"></div>
           <div class="waterfall-line"></div>
-          <span>${isCritical ? "TEL LOSS" : "SYNC OK"}</span>
+          <span>${cause}</span>
           <div class="waterfall-line"></div>
           <div class="waterfall-dot"></div>
         </div>
-        <div class="strip-timer">${emergencyTimer(vehicle, nowMs)}</div>
+        <div class="strip-timer">${isEmergency ? stoppedFor(vehicle, nowMs) : "WARNING"}</div>
       </div>
-      ${isExpanded ? renderConsole(vehicle, isCritical) : ""}
+      ${isExpanded ? renderDetails(vehicle, isEmergency) : ""}
     </li>`;
 }
 
 export function renderIncidentsBoard() {
-  const vehicles = incidentBoardVehicles(state.vehicles);
+  const vehicles = incidentVehicles(state.vehicles);
+  const stopped = new Set(
+    vehicles.filter((vehicle) => vehicle.health === "critical").map((vehicle) => vehicle.id),
+  );
+  for (const vehicleId of emergencyStartedAt.keys()) {
+    if (!stopped.has(vehicleId)) emergencyStartedAt.delete(vehicleId);
+  }
+
   const nowMs = Date.now();
-  el.incidentList.innerHTML =
+  patchHtml(
+    el.incidentList,
     vehicles.length > 0
       ? vehicles.map((vehicle) => renderStrip(vehicle, nowMs)).join("")
-      : '<li class="mono incident-empty">No emergency states detected in operational fleet.</li>';
+      : '<li class="mono incident-empty">No vehicle is in Emergency or Warning state.</li>',
+  );
 }
 
 /** @param {{ onChange: () => void }} actions  called after anything that needs a re-render */
@@ -141,9 +147,13 @@ export function bindIncidents({ onChange }) {
       state.incidents.expandedVehicleId =
         state.incidents.expandedVehicleId === vehicleId ? null : vehicleId;
     } else if (action === "logs") {
-      pushEvent(`Fetching remote diagnostic logs for ${vehicleId}...`, "info");
+      const message = `${vehicleId}: Diagnostic log requested.`;
+      pushEvent(message, "info");
+      showEmergencyNotice(message);
     } else if (action === "dispatch") {
-      pushEvent(`Emergency unit dispatched for vehicle ${vehicleId}.`, "info");
+      const message = `${vehicleId}: Roadside dispatch authorized.`;
+      pushEvent(message, "info");
+      showEmergencyNotice(message);
       state.incidents.expandedVehicleId = null;
     } else if (action === "close") {
       state.incidents.expandedVehicleId = null;

@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Keyboard focus stays on a card, row or button while the views update. The node cards, the incident rows, the emergency list and the Area Approval signal chips were rebuilt every 1 to 2.5 s, which removed the focus.
+- "Request diagnostic log" and "Authorize dispatch" in Incident Handling confirm the action with the on-screen notice. Before, they only wrote to a log that is not displayed.
+- The heading of the Area Approval panel is an `h2`, so no heading level is skipped.
+- The empty state of the Transmission inspector has padding.
 - The news and incident inputs of the road danger index get a reading. GDELT took 18 to 28 s to answer in our measurements, and every request was aborted after 2.5 s, so both inputs always read "unavailable · timed out". GDELT is now requested in the background with a 45 s timeout (`waitUntil` keeps the Vercel function running, `vercel.json` allows it 60 s), and `/api/road-risk` answers without waiting for it.
 - Requests to GDELT no longer fail after 10 s. Its TLS handshake alone took 10 to 16 s, longer than the fixed connect timeout of Node's `fetch`, so the feed now uses `node:https`.
 - The danger gauge's colour zones now change at 45 and 75, like the Stable, Watch closely and Emergency profile labels.
@@ -21,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Incident Handling lists only vehicles in Emergency or Warning state, Emergency first, and says so when there are none. Before, it listed every vehicle in Good state as well.
+- Incident Handling uses plain wording in its header, column titles, detail rows and buttons. The last column is titled "Stopped for" and shows the time since the vehicle stopped.
+- The default map view frames Austria. Before, it was zoomed out further than needed.
+- Transmission node cards show throughput against the link capacity, which differs per node. Before, all four cards showed "12.00 Gbit/s".
 - The road danger panel shows a pending input as "loading (the source can take about 20 s)" instead of "unavailable · timed out", and a cached one with its age ("updated 12 min ago"). While the server is still loading or refreshing a provider, the page asks again after 20 s, at most four times in a row, so the reading appears without a reload. The index line always says how many inputs it is based on.
 - Node.js 22 or newer is required, because Node.js 20 is end-of-life. CI runs on Node 22 and 24.
 - The header says the fleet is simulated, and Area Approval signals show their source as simulated. Simulated weather signals no longer name Open-Meteo as their source.
