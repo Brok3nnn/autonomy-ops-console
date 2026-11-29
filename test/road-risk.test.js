@@ -98,6 +98,7 @@ function setup({ clock = fakeClock(), upstream = fakeUpstream(), ...config } = {
     fetch: upstream.fetch,
     now: clock.now,
     defer: background.defer,
+    logger: { warn() {} },
     ...config,
   });
   /** A snapshot taken after all background work has finished. */
@@ -362,14 +363,17 @@ describe("createRoadRiskFeed", () => {
   });
 
   it("honours 429 + Retry-After and does not call upstream while backing off", async () => {
+    const warnings = [];
     const { clock, upstream, settledSnapshot } = setup({
       upstream: fakeUpstream({
         news: () =>
           jsonResponse("Please limit requests", { status: 429, headers: { "Retry-After": "600" } }),
       }),
+      logger: { warn: (message) => warnings.push(message) },
     });
 
     const first = await settledSnapshot();
+    assert.deepEqual(warnings, ["road-risk: gdelt request failed (rate-limited)"]);
     assert.equal(first.providers.gdelt.status, "unavailable");
     assert.equal(first.providers.gdelt.refreshing, false);
     assert.equal(first.providers.gdelt.error, "rate-limited");

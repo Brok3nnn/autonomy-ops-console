@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Each provider's last good reading is kept in the Vercel Runtime Cache for 6 hours. A cold function instance serves it at once as `cached`, with its age, instead of starting empty. Needs the new dependency `@vercel/functions`; the dev server uses an in-memory store.
+- Failed upstream requests are logged with their error code, so they show up in the function logs.
 - `/api/road-risk` reports a provider as `pending` while its first request is in flight, and every provider has a `refreshing` flag. A response with a provider that is still loading or refreshing is sent with `Cache-Control: no-store`, so the CDN does not keep it.
 
 ### Fixed
