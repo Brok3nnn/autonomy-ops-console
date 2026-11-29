@@ -1,7 +1,7 @@
 // Live Operations: emergency list, selected-vehicle inspector, emergency card
 // on the map, road danger panel and KPIs.
 
-import { el } from "../dom.js";
+import { el, patchHtml } from "../dom.js";
 import { controlStateLabel, getControlState } from "../lib/authority.js";
 import { escapeHtml, formatCorridorLabel, formatLatLng } from "../lib/format.js";
 import { getPointAtDistance } from "../lib/geo.js";
@@ -25,8 +25,10 @@ export function renderEmergencyList() {
   const emergencies = state.vehicles.filter((vehicle) => vehicle.health === "critical");
   if (emergencies.length === 0) {
     state.selectedEmergencyVehicleId = null;
-    el.emergencyList.innerHTML =
-      '<li><strong>No active emergencies</strong><div class="mono">Fleet operating nominally.</div></li>';
+    patchHtml(
+      el.emergencyList,
+      '<li><strong>No active emergencies</strong><div class="mono">Fleet operating nominally.</div></li>',
+    );
     return;
   }
 
@@ -34,18 +36,17 @@ export function renderEmergencyList() {
     state.selectedEmergencyVehicleId = emergencies[0].id;
   }
 
-  el.emergencyList.innerHTML = emergencies
-    .map((vehicle) => {
-      const activeClass = vehicle.id === state.selectedEmergencyVehicleId ? "is-active" : "";
-      return `
+  const items = emergencies.map((vehicle) => {
+    const activeClass = vehicle.id === state.selectedEmergencyVehicleId ? "is-active" : "";
+    return `
         <li>
           <button type="button" class="emergency-item ${activeClass}" data-emergency-vehicle="${escapeHtml(vehicle.id)}">
             <strong>${escapeHtml(vehicle.id)}</strong>
             <span class="mono">STOPPED · ${escapeHtml(vehicle.zone)}</span>
           </button>
         </li>`;
-    })
-    .join("");
+  });
+  patchHtml(el.emergencyList, items.join(""));
 }
 
 function showInspectorMessage(message) {

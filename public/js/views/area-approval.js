@@ -2,7 +2,7 @@
 // signal spans, hover popups, the selected-segment sidebar and the
 // allow/block actions.
 
-import { el } from "../dom.js";
+import { el, patchHtml } from "../dom.js";
 import { rerouteVehiclesOffCorridor } from "../fleet.js";
 import { isMapReady } from "../map.js";
 import {
@@ -205,17 +205,16 @@ function renderSidebar(snapshot) {
   el.approvalSegmentPanel.hidden = false;
   el.approvalSegmentWhy.textContent = `${selected.whyHighlight} ${selected.recommendedAction}`;
   el.approvalSignalsBlock.hidden = signals.length === 0;
-  el.approvalSignalList.innerHTML = signals
-    .map((signal) => {
-      const activeClass = signal.id === state.authority.selectedSignalId ? "is-active" : "";
-      const span = formatAffectedDistance(signal.spanMeters).replace("Affected ", "");
-      return `
+  const chips = signals.map((signal) => {
+    const activeClass = signal.id === state.authority.selectedSignalId ? "is-active" : "";
+    const span = formatAffectedDistance(signal.spanMeters).replace("Affected ", "");
+    return `
         <button type="button" class="approval-signal-chip emergency-item ${activeClass}" data-signal-id="${escapeHtml(signal.id)}">
           <strong>${escapeHtml(signal.title)}</strong>
           <span class="mono">${escapeHtml(signal.typeLabel)} · ${escapeHtml(span)}</span>
         </button>`;
-    })
-    .join("");
+  });
+  patchHtml(el.approvalSignalList, chips.join(""));
 
   for (const button of el.approvalSegmentPanel.querySelectorAll("[data-segment-action]")) {
     const action = button.dataset.segmentAction;
