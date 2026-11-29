@@ -231,10 +231,11 @@ describe("polling", () => {
 
   it("polls again shortly after a failed provider's retry is due", () => {
     const failedUntil = (retryAt) => normalizeRoadRiskPayload(withGdelt({ retryAt: iso(retryAt) }));
-    assert.equal(nextPollDelayMs(failedUntil(NOW + 60000), 0, timing, NOW), 62000);
+    assert.equal(nextPollDelayMs(failedUntil(NOW + 60000), 0, timing, NOW), 65000);
     assert.equal(nextPollDelayMs(failedUntil(NOW + 5000), 0, timing, NOW), 20000);
     assert.equal(nextPollDelayMs(failedUntil(NOW + 30 * MINUTE), 0, timing, NOW), 5 * MINUTE);
-    assert.equal(nextPollDelayMs(failedUntil(NOW - MINUTE), 0, timing, NOW), 5 * MINUTE);
+    // The retry was due a moment ago, but the CDN still served the old response.
+    assert.equal(nextPollDelayMs(failedUntil(NOW - 1000), 0, timing, NOW), 20000);
   });
 });
 

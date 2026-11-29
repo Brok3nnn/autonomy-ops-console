@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Each provider's last good reading is kept in the Vercel Runtime Cache for 6 hours. A cold function instance serves it at once as `cached`, with its age, instead of starting empty. Needs the new dependency `@vercel/functions`; the dev server uses an in-memory store.
+- Function instances share the state of their GDELT requests through the Runtime Cache. An instance does not ask GDELT while another instance's request is in flight, and after a failure all instances wait for the same retry time. Before, two cold instances asked GDELT at the same moment after a deployment and both got `429`.
 - Failed upstream requests are logged with their error code, so they show up in the function logs.
 - A response with a failed provider is cached by the CDN only until that provider's retry is due, so the retry is not delayed by the 10 minute cache lifetime. The page asks again when the retry is due.
 - `/api/road-risk` reports a provider as `pending` while its first request is in flight, and every provider has a `refreshing` flag. A response with a provider that is still loading or refreshing is sent with `Cache-Control: no-store`, so the CDN does not keep it.

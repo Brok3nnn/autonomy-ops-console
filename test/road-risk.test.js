@@ -474,7 +474,12 @@ describe("createRoadRiskFeed", () => {
     await Promise.all([feed.getSnapshot(), feed.getSnapshot(), feed.getSnapshot()]);
     await background.settle();
     assert.deepEqual(upstream.calls, { weather: 1, news: 1 });
-    assert.deepEqual(store.calls.get.toSorted(), ["road-risk:v1:gdelt", "road-risk:v1:openMeteo"]);
+    assert.deepEqual(store.calls.get.toSorted(), [
+      "road-risk:v1:gdelt",
+      "road-risk:v1:gdelt:attempt",
+      "road-risk:v1:openMeteo",
+      "road-risk:v1:openMeteo:attempt",
+    ]);
   });
 
   describe("timeouts", () => {
@@ -551,6 +556,12 @@ describe("shared store", () => {
           options: { ttlSeconds: 6 * 60 * 60 },
         },
         {
+          // Written before the request, so that other instances do not start their own.
+          key: "road-risk:v1:gdelt:attempt",
+          value: { startedAt: NOW, failures: 0, error: null, retryAt: null },
+          options: { ttlSeconds: 45 },
+        },
+        {
           key: "road-risk:v1:openMeteo",
           value: { value: { weather: 8 }, updatedAt: NOW },
           options: { ttlSeconds: 6 * 60 * 60 },
@@ -603,36 +614,89 @@ describe("shared store", () => {
     const clock = fakeClock();
     const store = fakeStore(clock);
     const a = setup({ clock, store });
-    const b = setup({
-      clock,
-      store,
-      upstream: fakeUpstream({
-        news: (call) =>
-          call === 1
-            ? jsonResponse(gdeltBody)
-            : jsonResponse("", { status: 429, headers: { "Retry-After": "600" } }),
-      }),
-    });
+    const b = setup({ clock, store });
     await a.settledSnapshot();
     await b.settledSnapshot();
-    assert.equal(b.upstream.calls.news, 0, "b found a's fresh reading in the store");
+    assert.deepEqual(b.upstream.calls, { weather: 0, news: 0 }, "b uses a's fresh readings");
 
     clock.advance(16 * MINUTE);
-    await b.settledSnapshot(); // b's own refresh works
-    clock.advance(16 * MINUTE);
-    const limited = await b.settledSnapshot(); // and the next one is rate-limited
-    assert.equal(limited.providers.gdelt.error, "rate-limited");
-    assert.equal(b.upstream.calls.news, 2);
-
-    clock.advance(MINUTE);
-    await a.settledSnapshot(); // a refreshes and stores the reading
+    await a.settledSnapshot(); // a refreshes and stores the readings
     clock.advance(MINUTE);
     const adopted = await b.feed.getSnapshot();
     assert.equal(adopted.providers.gdelt.status, "live");
-    assert.equal(adopted.providers.gdelt.updatedAt, iso(NOW + 33 * MINUTE));
-    assert.equal(adopted.providers.gdelt.error, null);
-    assert.equal(adopted.providers.gdelt.retryAt, null);
-    assert.equal(b.upstream.calls.news, 2);
+    assert.equal(adopted.providers.gdelt.updatedAt, iso(NOW + 16 * MINUTE));
+    assert.deepEqual(b.upstream.calls, { weather: 0, news: 0 });
+  });
+
+  it("does not ask GDELT while another instance's request is in flight", async () => {
+    const clock = fakeClock();
+    const store = fakeStore(clock);
+    const news = gate();
+    const a = setup({ clock, store, upstream: fakeUpstream({ news: () => news.promise }) });
+    const b = setup({ clock, store });
+    await a.feed.getSnapshot();
+
+    clock.advance(300); // a second cold instance gets a request 0.3 s later
+    const waiting = await b.feed.getSnapshot();
+    assert.equal(waiting.providers.gdelt.status, "pending");
+    assert.equal(waiting.providers.gdelt.refreshing, true);
+    assert.equal(isSnapshotSettling(waiting), true);
+    assert.equal(b.upstream.calls.news, 0);
+
+    clock.advance(18000);
+    news.open(jsonResponse(gdeltBody));
+    await a.background.settle();
+    clock.advance(2000);
+    const done = await b.feed.getSnapshot();
+    assert.equal(done.providers.gdelt.status, "live");
+    assert.equal(done.providers.gdelt.updatedAt, iso(NOW + 18300));
+    assert.equal(b.upstream.calls.news, 0);
+  });
+
+  it("takes over when the other instance's request did not finish in time", async () => {
+    const clock = fakeClock();
+    const store = fakeStore(clock);
+    const a = setup({ clock, store, upstream: fakeUpstream({ news: () => gate().promise }) });
+    const b = setup({ clock, store });
+    await a.feed.getSnapshot(); // a's request never comes back, e.g. its instance was stopped
+
+    clock.advance(44000);
+    await b.feed.getSnapshot();
+    assert.equal(b.upstream.calls.news, 0, "a's request may still be running");
+    clock.advance(2000);
+    assert.equal((await b.settledSnapshot()).providers.gdelt.status, "live");
+    assert.equal(b.upstream.calls.news, 1);
+  });
+
+  it("shares the backoff of a failed request between instances", async () => {
+    const clock = fakeClock();
+    const store = fakeStore(clock);
+    const failing = () => fakeUpstream({ news: () => jsonResponse("", { status: 502 }) });
+    const a = setup({ clock, store, upstream: failing() });
+    const b = setup({ clock, store, upstream: failing() });
+    await a.settledSnapshot();
+
+    clock.advance(10000); // a new instance must not ask again 10 s after the failure
+    const shared = await b.settledSnapshot();
+    assert.equal(b.upstream.calls.news, 0);
+    assert.deepEqual(shared.providers.gdelt, {
+      name: "GDELT",
+      status: "unavailable",
+      refreshing: false,
+      updatedAt: null,
+      checkedAt: iso(NOW),
+      retryAt: iso(NOW + MINUTE),
+      error: "http-502",
+    });
+
+    clock.advance(MINUTE); // the retry is due; b fails as well, which doubles the delay
+    const second = await b.settledSnapshot();
+    assert.equal(b.upstream.calls.news, 1);
+    assert.equal(second.providers.gdelt.retryAt, iso(NOW + 70000 + 2 * MINUTE));
+
+    clock.advance(MINUTE);
+    await a.settledSnapshot();
+    assert.equal(a.upstream.calls.news, 1, "a waits for the backoff that b recorded");
   });
 
   it("ignores stored values of the wrong shape or from the future", async () => {
@@ -674,7 +738,8 @@ describe("shared store", () => {
     assert.deepEqual(warnings.toSorted(), [
       "road-risk: could not read gdelt from the store",
       "road-risk: could not read openMeteo from the store",
-      "road-risk: could not save gdelt to the store",
+      "road-risk: could not save gdelt to the store", // the attempt record
+      "road-risk: could not save gdelt to the store", // the reading
       "road-risk: could not save openMeteo to the store",
     ]);
 

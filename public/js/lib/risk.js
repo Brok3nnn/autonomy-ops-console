@@ -196,7 +196,7 @@ export function isRiskFeedSettling(payload) {
 }
 
 /** Waited beyond a provider's retry time, so that the poll does not arrive just before it. */
-const RETRY_MARGIN_MS = 2000;
+const RETRY_MARGIN_MS = 5000;
 
 /**
  * Delay before the next poll of /api/road-risk.
@@ -205,6 +205,8 @@ const RETRY_MARGIN_MS = 2000;
  *   a row, so a source that stays slow is polled at the normal interval again.
  * - While a failed provider waits for its retry: shortly after the retry is
  *   due, because the server retries on the first request after that time.
+ *   A retry time in the past means the CDN still had the old response, so
+ *   the next poll follows after `quickMs`.
  * - Otherwise `normalMs`.
  *
  * @param {ReturnType<typeof normalizeRoadRiskPayload> | null} payload
@@ -216,7 +218,7 @@ export function nextPollDelayMs(payload, quickPollsDone, { normalMs, quickMs, qu
   if (isRiskFeedSettling(payload) && quickPollsDone < quickLimit) return quickMs;
   const retryTimes = Object.values(payload?.providers ?? {})
     .map((provider) => provider.retryAt)
-    .filter((retryAt) => retryAt !== null && retryAt > nowMs);
+    .filter((retryAt) => retryAt !== null);
   if (retryTimes.length === 0) return normalMs;
   return clamp(Math.min(...retryTimes) - nowMs + RETRY_MARGIN_MS, quickMs, normalMs);
 }
