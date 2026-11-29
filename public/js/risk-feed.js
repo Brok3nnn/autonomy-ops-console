@@ -2,7 +2,7 @@
 // refresh from here; a failed poll keeps the last payload on screen.
 
 import { ROAD_RISK_URL, TIMING } from "./config.js";
-import { normalizeRoadRiskPayload } from "./lib/risk.js";
+import { nextPollDelayMs, normalizeRoadRiskPayload } from "./lib/risk.js";
 import { state } from "./state.js";
 
 function describeRequestError(error) {
@@ -31,9 +31,25 @@ export async function refreshRoadRisk() {
   }
 }
 
-/** Fetches now, then every TIMING.roadRiskPollMs; calls `onUpdate` after each attempt. */
+/**
+ * Fetches now and then every TIMING.roadRiskPollMs; calls `onUpdate` after
+ * each attempt. While a provider is still loading on the server (GDELT takes
+ * about 20 s), the next polls follow after TIMING.roadRiskQuickPollMs, so the
+ * reading appears without a reload.
+ */
 export function startRoadRiskPolling(onUpdate) {
-  const poll = () => refreshRoadRisk().then(onUpdate);
+  const timing = {
+    normalMs: TIMING.roadRiskPollMs,
+    quickMs: TIMING.roadRiskQuickPollMs,
+    quickLimit: TIMING.roadRiskQuickPollLimit,
+  };
+  let quickPollsDone = 0;
+  const poll = async () => {
+    await refreshRoadRisk();
+    onUpdate();
+    const delay = nextPollDelayMs(state.risk.payload, quickPollsDone, timing);
+    quickPollsDone = delay === timing.quickMs ? quickPollsDone + 1 : 0;
+    setTimeout(poll, delay);
+  };
   poll();
-  setInterval(poll, TIMING.roadRiskPollMs);
 }

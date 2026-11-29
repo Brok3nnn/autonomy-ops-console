@@ -176,6 +176,9 @@ export const TIMING = {
   inspectorRenderMs: 220,
   emergencyNoticeMs: 5200,
   roadRiskPollMs: 5 * 60 * 1000,
+  /** Poll interval while a provider is still loading on the server, and how often in a row. */
+  roadRiskQuickPollMs: 20 * 1000,
+  roadRiskQuickPollLimit: 4,
   roadRiskRequestTimeoutMs: 8000,
 };
 

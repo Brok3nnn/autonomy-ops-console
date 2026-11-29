@@ -20,6 +20,7 @@ import {
 import {
   escapeHtml,
   formatAffectedDistance,
+  formatAge,
   formatCityName,
   formatMinutesSeconds,
 } from "../public/js/lib/format.js";
@@ -293,6 +294,13 @@ describe("formatting and telemetry helpers", () => {
     assert.equal(formatAffectedDistance(437), "Affected 440 m");
     assert.equal(formatAffectedDistance(2450), "Affected 2.5 km");
     assert.equal(formatMinutesSeconds(425), "07:05");
+    assert.deepEqual([-5000, 59000, 12 * 60000, 120 * 60000, 125 * 60000].map(formatAge), [
+      "less than a minute ago",
+      "less than a minute ago",
+      "12 min ago",
+      "2 h ago",
+      "2 h 5 min ago",
+    ]);
   });
 
   it("assigns units to the nearest node and keeps sparklines in range", () => {

@@ -1,7 +1,7 @@
 // Road danger index: maths, payload validation and the text shown next to
 // each signal. Pure functions; the live-operations view renders the result.
 
-import { formatShortTime } from "./format.js";
+import { formatAge, formatShortTime } from "./format.js";
 import { clamp } from "./geo.js";
 
 /** The three inputs of the index, in display order. */
@@ -23,7 +23,9 @@ export const SIMULATION_BASELINE = { weather: 26, news: 24, incidents: 22 };
 /** A "live" reading older than this is presented as cached. */
 export const LIVE_MAX_AGE_MS = 30 * 60 * 1000;
 
-const PROVIDER_STATUSES = new Set(["live", "cached", "unavailable"]);
+const PROVIDER_STATUSES = new Set(["live", "cached", "pending", "unavailable"]);
+/** Statuses that come with a reading. */
+const READING_STATUSES = new Set(["live", "cached"]);
 
 const ERROR_TEXT = {
   "rate-limited": "rate-limited",
@@ -96,6 +98,7 @@ function normalizeProvider(raw, id) {
     id,
     name: typeof raw?.name === "string" ? raw.name : id,
     status,
+    refreshing: raw?.refreshing === true,
     updatedAt: toTimestamp(raw?.updatedAt),
     checkedAt: toTimestamp(raw?.checkedAt),
     retryAt: toTimestamp(raw?.retryAt),
@@ -105,7 +108,8 @@ function normalizeProvider(raw, id) {
 
 /**
  * Validates a /api/road-risk response. Anything missing or malformed becomes
- * an unavailable signal rather than an exception or a made-up number.
+ * an unavailable signal rather than an exception or a made-up number. Only a
+ * live or cached provider can carry a score.
  */
 export function normalizeRoadRiskPayload(payload) {
   const providers = {};
@@ -118,7 +122,7 @@ export function normalizeRoadRiskPayload(payload) {
     const raw = payload?.signals?.[key];
     const providerId = typeof raw?.provider === "string" ? raw.provider : null;
     const provider = providerId ? providers[providerId] : null;
-    const score = provider && provider.status !== "unavailable" ? toScore(raw?.score) : null;
+    const score = provider && READING_STATUSES.has(provider.status) ? toScore(raw?.score) : null;
     signals[key] = { score, providerId };
   }
 
@@ -144,20 +148,31 @@ function describeError(code) {
   return http ? `HTTP ${http[1]}` : "error";
 }
 
+/** Shown while a provider has no value yet and its first request is in flight. */
+export const PENDING_TEXT = "loading (the source can take about 20 s)";
+
 /**
  * One line of status text for a signal's provider, e.g.
- * "Open-Meteo · live · 09:41" or "GDELT · unavailable · rate-limited, retry 10:05".
+ * "Open-Meteo · live · 09:41", "GDELT · loading (the source can take about 20 s)",
+ * "GDELT · cached · updated 12 min ago · refreshing" or
+ * "GDELT · unavailable · rate-limited, retry 10:05".
  */
 export function describeProvider(provider, nowMs) {
   const status = effectiveProviderStatus(provider, nowMs);
-  const parts = [provider.name, status];
+  if (status === "pending") return { status, text: `${provider.name} · ${PENDING_TEXT}` };
 
+  const parts = [provider.name, status];
   if (status === "live" && provider.updatedAt !== null) {
     parts.push(formatShortTime(new Date(provider.updatedAt)));
+    return { status, text: parts.join(" · ") };
+  }
+
+  if (status === "cached" && provider.updatedAt !== null) {
+    parts.push(`updated ${formatAge(nowMs - provider.updatedAt)}`);
+  }
+  if (provider.refreshing) {
+    parts.push("refreshing");
   } else {
-    if (status === "cached" && provider.updatedAt !== null) {
-      parts.push(`from ${formatShortTime(new Date(provider.updatedAt))}`);
-    }
     const reason = describeError(provider.error);
     const retry =
       provider.retryAt !== null && provider.retryAt > nowMs
@@ -166,8 +181,31 @@ export function describeProvider(provider, nowMs) {
     const detail = [reason, retry].filter(Boolean).join(", ");
     if (detail) parts.push(detail);
   }
-
   return { status, text: parts.join(" · ") };
+}
+
+/**
+ * True while a provider is loading its first value or refreshing an old one.
+ * The server answers such requests at once and finishes in the background,
+ * so the next poll should come sooner than usual.
+ */
+export function isRiskFeedSettling(payload) {
+  return Object.values(payload?.providers ?? {}).some(
+    (provider) => provider.status === "pending" || provider.refreshing,
+  );
+}
+
+/**
+ * Delay before the next poll of /api/road-risk: `quickMs` while the feed is
+ * settling, but at most `quickLimit` times in a row, so a source that stays
+ * slow is polled at the normal interval again.
+ *
+ * @param {ReturnType<typeof normalizeRoadRiskPayload> | null} payload
+ * @param {number} quickPollsDone quick polls since the last normal one
+ * @param {{ normalMs: number, quickMs: number, quickLimit: number }} timing
+ */
+export function nextPollDelayMs(payload, quickPollsDone, { normalMs, quickMs, quickLimit }) {
+  return isRiskFeedSettling(payload) && quickPollsDone < quickLimit ? quickMs : normalMs;
 }
 
 /**
@@ -191,11 +229,15 @@ export function buildRiskPanelModel({ payload, error }, nowMs) {
 
   const scores = Object.fromEntries(entries.map((entry) => [entry.key, entry.score]));
   const available = entries.filter((entry) => entry.score !== null).length;
+  const loading = entries.filter((entry) => entry.source.status === "pending").length;
   const overallScore = computeOverallRisk(scores);
   let note;
-  if (available === entries.length) note = "Weighted from all live inputs";
-  else if (available > 0) note = `Based on ${available} of ${entries.length} inputs`;
-  else note = payload || error ? "No inputs available" : "Waiting for first reading";
+  if (available > 0) {
+    note = `Based on ${available} of ${entries.length} inputs`;
+    if (loading > 0) note += `, ${loading} loading`;
+  } else {
+    note = loading > 0 ? "Waiting for first reading" : "No inputs available";
+  }
 
   return {
     entries,

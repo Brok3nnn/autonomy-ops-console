@@ -8,6 +8,8 @@ import {
   describeProvider,
   effectiveProviderStatus,
   gaugeArcPath,
+  isRiskFeedSettling,
+  nextPollDelayMs,
   normalizeRoadRiskPayload,
   riskLevel,
   scoreToGaugeAngle,
@@ -15,6 +17,7 @@ import {
 } from "../public/js/lib/risk.js";
 
 const NOW = Date.UTC(2026, 10, 26, 9, 0, 0);
+const MINUTE = 60 * 1000;
 const iso = (ms) => new Date(ms).toISOString();
 
 const payload = {
@@ -28,6 +31,7 @@ const payload = {
     openMeteo: {
       name: "Open-Meteo",
       status: "live",
+      refreshing: false,
       updatedAt: iso(NOW),
       checkedAt: iso(NOW),
       retryAt: null,
@@ -36,6 +40,7 @@ const payload = {
     gdelt: {
       name: "GDELT",
       status: "unavailable",
+      refreshing: false,
       updatedAt: null,
       checkedAt: iso(NOW),
       retryAt: iso(NOW + 5 * 60 * 1000),
@@ -43,6 +48,28 @@ const payload = {
     },
   },
 };
+
+/** The payload with other GDELT provider fields and, optionally, GDELT scores. */
+function withGdelt(provider, scores = {}) {
+  const changed = structuredClone(payload);
+  Object.assign(changed.providers.gdelt, provider);
+  for (const [signal, score] of Object.entries(scores)) changed.signals[signal].score = score;
+  return changed;
+}
+
+/** First load on a cold server: weather is there, GDELT is still being fetched. */
+const pendingPayload = withGdelt({
+  status: "pending",
+  refreshing: true,
+  retryAt: null,
+  error: null,
+});
+
+/** A last good GDELT reading from 12 minutes ago. */
+const cachedPayload = withGdelt(
+  { status: "cached", updatedAt: iso(NOW - 12 * MINUTE), retryAt: null, error: null },
+  { news: 30, incidents: 20 },
+);
 
 describe("computeOverallRisk", () => {
   it("uses the 0.34 / 0.28 / 0.38 weights when every input is present", () => {
@@ -106,6 +133,18 @@ describe("normalizeRoadRiskPayload", () => {
     assert.deepEqual(garbage.signals.weather, { score: null, providerId: "x" });
     assert.equal(normalizeRoadRiskPayload(null).signals.incidents.score, null);
   });
+
+  it("keeps the pending status and never shows a score with it", () => {
+    const normalized = normalizeRoadRiskPayload(withGdelt({ status: "pending" }, { news: 55 }));
+    assert.equal(normalized.providers.gdelt.status, "pending");
+    assert.equal(normalized.signals.news.score, null);
+    assert.equal(normalizeRoadRiskPayload(pendingPayload).providers.gdelt.refreshing, true);
+    assert.equal(normalizeRoadRiskPayload(payload).providers.gdelt.refreshing, false);
+    assert.equal(
+      normalizeRoadRiskPayload(withGdelt({ refreshing: "yes" })).providers.gdelt.refreshing,
+      false,
+    );
+  });
 });
 
 describe("provider status text", () => {
@@ -125,6 +164,69 @@ describe("provider status text", () => {
       describeProvider({ ...providers.gdelt, error: "http-502", retryAt: null }, NOW).text,
       /HTTP 502$/,
     );
+  });
+
+  it("says that a pending provider is loading, not that it failed", () => {
+    const { gdelt } = normalizeRoadRiskPayload(pendingPayload).providers;
+    assert.deepEqual(describeProvider(gdelt, NOW), {
+      status: "pending",
+      text: "GDELT · loading (the source can take about 20 s)",
+    });
+    // Also while a failed first attempt is being retried.
+    assert.equal(
+      describeProvider({ ...gdelt, error: "timeout" }, NOW).text,
+      "GDELT · loading (the source can take about 20 s)",
+    );
+  });
+
+  it("shows the age of a cached value, and whether it is being refreshed", () => {
+    const { gdelt } = normalizeRoadRiskPayload(cachedPayload).providers;
+    assert.deepEqual(describeProvider(gdelt, NOW), {
+      status: "cached",
+      text: "GDELT · cached · updated 12 min ago",
+    });
+    assert.equal(
+      describeProvider({ ...gdelt, refreshing: true }, NOW + 113 * MINUTE).text,
+      "GDELT · cached · updated 2 h 5 min ago · refreshing",
+    );
+    assert.match(
+      describeProvider({ ...gdelt, error: "rate-limited", retryAt: NOW + 5 * MINUTE }, NOW).text,
+      /^GDELT · cached · updated 12 min ago · rate-limited, retry \d{2}:\d{2}$/,
+    );
+    const { openMeteo } = normalizeRoadRiskPayload(payload).providers;
+    assert.equal(
+      describeProvider(openMeteo, NOW + 45 * MINUTE).text,
+      "Open-Meteo · cached · updated 45 min ago",
+    );
+  });
+});
+
+describe("polling", () => {
+  const timing = { normalMs: 5 * MINUTE, quickMs: 20000, quickLimit: 4 };
+  const pending = normalizeRoadRiskPayload(pendingPayload);
+  const refreshing = normalizeRoadRiskPayload({
+    ...cachedPayload,
+    providers: {
+      ...cachedPayload.providers,
+      gdelt: { ...cachedPayload.providers.gdelt, refreshing: true },
+    },
+  });
+  const settled = normalizeRoadRiskPayload(cachedPayload);
+
+  it("knows when the server is still loading or refreshing a provider", () => {
+    assert.equal(isRiskFeedSettling(pending), true);
+    assert.equal(isRiskFeedSettling(refreshing), true);
+    assert.equal(isRiskFeedSettling(settled), false);
+    assert.equal(isRiskFeedSettling(normalizeRoadRiskPayload(payload)), false);
+    assert.equal(isRiskFeedSettling(null), false);
+  });
+
+  it("polls again after 20 s while settling, at most four times in a row", () => {
+    assert.equal(nextPollDelayMs(pending, 0, timing), 20000);
+    assert.equal(nextPollDelayMs(refreshing, 3, timing), 20000);
+    assert.equal(nextPollDelayMs(pending, 4, timing), 5 * MINUTE);
+    assert.equal(nextPollDelayMs(settled, 0, timing), 5 * MINUTE);
+    assert.equal(nextPollDelayMs(null, 0, timing), 5 * MINUTE);
   });
 });
 
@@ -146,14 +248,46 @@ describe("buildRiskPanelModel", () => {
     assert.equal(model.overall.note, "Based on 1 of 3 inputs");
   });
 
+  it("counts loading inputs while GDELT is pending, and all inputs once they are there", () => {
+    const loading = buildRiskPanelModel(
+      { payload: normalizeRoadRiskPayload(pendingPayload), error: null },
+      NOW,
+    );
+    assert.deepEqual(
+      loading.entries.map((entry) => [entry.key, entry.score, entry.source.status]),
+      [
+        ["weather", 40, "live"],
+        ["news", null, "pending"],
+        ["incidents", null, "pending"],
+      ],
+    );
+    assert.equal(loading.overall.score, 40);
+    assert.equal(loading.overall.note, "Based on 1 of 3 inputs, 2 loading");
+
+    const complete = buildRiskPanelModel(
+      { payload: normalizeRoadRiskPayload(cachedPayload), error: null },
+      NOW,
+    );
+    assert.deepEqual(
+      complete.entries.map((entry) => [entry.score, entry.source.status]),
+      [
+        [40, "live"],
+        [30, "cached"],
+        [20, "cached"],
+      ],
+    );
+    assert.equal(complete.overall.score, Math.round(40 * 0.34 + 30 * 0.28 + 20 * 0.38));
+    assert.equal(complete.overall.note, "Based on 3 of 3 inputs");
+  });
+
   it("reports an unreachable API and the initial loading state", () => {
     const failed = buildRiskPanelModel({ payload: null, error: "unreachable" }, NOW);
     assert.equal(failed.entries[0].source.text, "Risk API unreachable");
     assert.equal(failed.overall.score, null);
-    assert.equal(
-      buildRiskPanelModel({ payload: null, error: null }, NOW).entries[0].source.status,
-      "pending",
-    );
+    assert.equal(failed.overall.note, "No inputs available");
+    const initial = buildRiskPanelModel({ payload: null, error: null }, NOW);
+    assert.equal(initial.entries[0].source.status, "pending");
+    assert.equal(initial.overall.note, "Waiting for first reading");
   });
 });
 

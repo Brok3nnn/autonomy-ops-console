@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The road danger panel shows a pending input as "loading (the source can take about 20 s)" instead of "unavailable · timed out", and a cached one with its age ("updated 12 min ago"). While the server is still loading or refreshing a provider, the page asks again after 20 s, at most four times in a row, so the reading appears without a reload. The index line always says how many inputs it is based on.
 - Node.js 22 or newer is required, because Node.js 20 is end-of-life. CI runs on Node 22 and 24.
 - The header says the fleet is simulated, and Area Approval signals show their source as simulated. Simulated weather signals no longer name Open-Meteo as their source.
 - The map credits the Austria boundary (geoBoundaries / BEV, CC BY-SA 2.0), and the README states the licence of each data file.

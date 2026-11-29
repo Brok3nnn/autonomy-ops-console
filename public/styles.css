@@ -1798,6 +1798,23 @@ body.is-transmission-mode .map-stage {
   background: var(--hold);
 }
 
+.risk-source.is-pending::before {
+  background: #4cb3ff;
+  animation: risk-pending 1.4s ease-in-out infinite;
+}
+
+@keyframes risk-pending {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .risk-source.is-pending::before {
+    animation: none;
+  }
+}
+
 .risk-source.is-derived::before {
   display: none;
 }

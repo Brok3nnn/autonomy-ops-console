@@ -43,6 +43,16 @@ export function formatAffectedDistance(meters) {
   return `Affected ${(value / 1000).toFixed(1)} km`;
 }
 
+/** "less than a minute ago", "12 min ago", "2 h ago" or "2 h 5 min ago" for a duration in ms. */
+export function formatAge(ms) {
+  const minutes = Math.floor(Math.max(0, ms) / 60000);
+  if (minutes < 1) return "less than a minute ago";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} h ago` : `${hours} h ${rest} min ago`;
+}
+
 /** "07:05" for 425 seconds. */
 export function formatMinutesSeconds(totalSeconds) {
   const seconds = Math.max(0, Math.floor(totalSeconds));
