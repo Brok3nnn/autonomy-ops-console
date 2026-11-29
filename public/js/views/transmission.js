@@ -2,7 +2,7 @@
 // they serve and three remote actions.
 
 import { TX_NODES } from "../config.js";
-import { el } from "../dom.js";
+import { el, patchHtml } from "../dom.js";
 import { pushEvent } from "../feed.js";
 import { escapeHtml, formatTime } from "../lib/format.js";
 import { getPointAtDistance } from "../lib/geo.js";
@@ -11,8 +11,8 @@ import {
   createSparkline,
   nearestNodeId,
   nextSparkline,
-  nodeBandwidthGbps,
   nodeLatencyMs,
+  nodeThroughputGbps,
   sparklinePath,
 } from "../lib/telemetry.js";
 import { state } from "../state.js";
@@ -65,6 +65,7 @@ function renderNodeCard(config, node, unitCount) {
   const classes = ["node-card"];
   if (node.integrity < DEGRADED_BELOW) classes.push("is-degraded");
   if (state.transmission.selectedNodeId === config.id) classes.push("is-active");
+  const throughput = nodeThroughputGbps(config.capacityGbps, node.sparkline.at(-1), node.integrity);
   return `
     <div class="${classes.join(" ")}" data-node-id="${config.id}" role="button" tabindex="0">
       <div class="node-header-row">
@@ -73,7 +74,7 @@ function renderNodeCard(config, node, unitCount) {
       </div>
       <div class="node-status">${escapeHtml(node.mode.toUpperCase())}</div>
       <div class="node-stats">
-        <div class="n-stat"><span>Bandwidth</span><strong>${nodeBandwidthGbps(node.integrity).toFixed(2)} Gbit/s</strong></div>
+        <div class="n-stat"><span>Throughput</span><strong>${throughput.toFixed(1)} of ${config.capacityGbps} Gbit/s</strong></div>
         <div class="n-stat"><span>Handshakes</span><strong>${unitCount} active</strong></div>
       </div>
     </div>`;
@@ -144,14 +145,20 @@ function renderInspector(config, node, units) {
 
 export function renderTransmission() {
   const units = unitsByNode();
-  el.txNodeGrid.innerHTML = TX_NODES.map((config) =>
-    renderNodeCard(config, nodeState(config.id), units[config.id].length),
-  ).join("");
+  patchHtml(
+    el.txNodeGrid,
+    TX_NODES.map((config) =>
+      renderNodeCard(config, nodeState(config.id), units[config.id].length),
+    ).join(""),
+  );
 
   const selected = TX_NODES.find((config) => config.id === state.transmission.selectedNodeId);
-  el.txNodeInspector.innerHTML = selected
-    ? renderInspector(selected, nodeState(selected.id), units[selected.id])
-    : '<div class="inspector-empty-state">Select an infrastructure node to manage traffic and bandwidth.</div>';
+  patchHtml(
+    el.txNodeInspector,
+    selected
+      ? renderInspector(selected, nodeState(selected.id), units[selected.id])
+      : '<div class="inspector-empty-state">Select a node to see its link telemetry, the vehicles it serves and its remote actions.</div>',
+  );
 }
 
 /** Runs a simulated remote action that completes after `durationMs`. */

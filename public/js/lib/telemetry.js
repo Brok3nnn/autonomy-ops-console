@@ -59,6 +59,10 @@ export function nodeLatencyMs(integrity) {
   return Math.max(1, 100 - integrity + 2);
 }
 
-export function nodeBandwidthGbps(integrity) {
-  return integrity * 0.12;
+/**
+ * Traffic through a node in Gbit/s: its capacity times the current load
+ * (the latest sparkline value, 0..100), reduced when the link is degraded.
+ */
+export function nodeThroughputGbps(capacityGbps, loadPercent, integrity) {
+  return capacityGbps * (clamp(loadPercent, 0, 100) / 100) * (clamp(integrity, 0, 100) / 100);
 }

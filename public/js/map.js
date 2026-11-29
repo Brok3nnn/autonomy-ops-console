@@ -2,12 +2,7 @@
 // the highlighted route of the selected vehicle. `maplibregl` is the global
 // from the pinned MapLibre GL JS script in index.html.
 
-import {
-  AUSTRIA_VIEW_BOUNDS,
-  MAP_EXTRA_ZOOM_OUT,
-  MAP_MIN_START_ZOOM,
-  MAP_STYLE_URL,
-} from "./config.js";
+import { AUSTRIA_VIEW_BOUNDS, MAP_STYLE_URL, MAP_VIEW_PADDING } from "./config.js";
 import { el } from "./dom.js";
 import { state } from "./state.js";
 
@@ -67,15 +62,16 @@ export function initMap({ onLoad, onZoomEnd, onUserGesture, onReset }) {
   map.scrollZoom.setZoomRate(1 / 90);
 
   map.once("load", () => {
+    // The default view frames Austria; it is also the furthest the map zooms out.
     map.fitBounds(
       [
         [WEST, SOUTH],
         [EAST, NORTH],
       ],
-      { padding: 12, duration: 0 },
+      { padding: MAP_VIEW_PADDING, duration: 0 },
     );
-    state.baseZoom = Math.max(MAP_MIN_START_ZOOM, map.getZoom() - MAP_EXTRA_ZOOM_OUT);
-    map.setZoom(state.baseZoom);
+    state.baseZoom = map.getZoom();
+    state.baseCenter = map.getCenter();
     map.setMinZoom(state.baseZoom);
 
     mapReady = true;
@@ -143,7 +139,7 @@ class ResetViewControl {
 export function resetCamera() {
   if (!state.map) return;
   state.map.easeTo({
-    center: AUSTRIA_CENTER_LNGLAT,
+    center: state.baseCenter ?? AUSTRIA_CENTER_LNGLAT,
     zoom: state.baseZoom ?? state.map.getZoom(),
     duration: 850,
     essential: true,

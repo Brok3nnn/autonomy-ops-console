@@ -131,8 +131,8 @@ export const AUSTRIA_VIEW_BOUNDS = [
   [46.35, 9.4],
   [49.2, 17.3],
 ];
-export const MAP_EXTRA_ZOOM_OUT = 0.75;
-export const MAP_MIN_START_ZOOM = 0;
+/** Pixels kept free around Austria; the top leaves room for the counters over the map. */
+export const MAP_VIEW_PADDING = { top: 88, right: 28, bottom: 44, left: 28 };
 export const FOLLOW_ZOOM_OFFSET = 2.2;
 export const FOLLOW_CLICK_ZOOM_STEP = 7.8;
 export const FOLLOW_MAX_ZOOM = 18;
@@ -154,15 +154,40 @@ export const AUTHORITY_SIGNAL_TYPES = {
 
 /**
  * Infrastructure nodes on the Transmission Health view. The uplink addresses
- * come from the documentation ranges of RFC 5737; they are illustrative.
+ * come from the documentation ranges of RFC 5737; they and the link
+ * capacities are illustrative.
  * Node ids must not look like zone codes (A-01 to A-04): Area Approval turns
  * feed messages that mention a zone code into road signals.
  */
 export const TX_NODES = [
-  { id: "TX-1", name: "SALZBURG DATACENTER", city: "salzburg", uplink: "192.0.2.10" },
-  { id: "TX-2", name: "VIENNA MAIN NODE", city: "vienna", uplink: "192.0.2.14" },
-  { id: "TX-3", name: "INNSBRUCK CORE", city: "innsbruck", uplink: "198.51.100.84" },
-  { id: "TX-4", name: "GRAZ TELEMETRY", city: "graz", uplink: "198.51.100.112" },
+  {
+    id: "TX-1",
+    name: "SALZBURG DATACENTER",
+    city: "salzburg",
+    uplink: "192.0.2.10",
+    capacityGbps: 40,
+  },
+  {
+    id: "TX-2",
+    name: "VIENNA MAIN NODE",
+    city: "vienna",
+    uplink: "192.0.2.14",
+    capacityGbps: 100,
+  },
+  {
+    id: "TX-3",
+    name: "INNSBRUCK CORE",
+    city: "innsbruck",
+    uplink: "198.51.100.84",
+    capacityGbps: 25,
+  },
+  {
+    id: "TX-4",
+    name: "GRAZ TELEMETRY",
+    city: "graz",
+    uplink: "198.51.100.112",
+    capacityGbps: 10,
+  },
 ];
 
 export const TIMING = {

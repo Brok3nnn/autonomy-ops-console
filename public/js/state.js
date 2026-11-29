@@ -6,7 +6,9 @@ import { CHANNELS, CONTROL_AREAS, TX_NODES } from "./config.js";
 export const state = {
   // Map
   map: null,
+  /** Camera of the default Austria view, set when the map has loaded. */
   baseZoom: null,
+  baseCenter: null,
   isMapZooming: false,
 
   // Network and fleet
