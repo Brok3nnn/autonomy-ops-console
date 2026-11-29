@@ -1,6 +1,6 @@
 {
   "name": "autonomy-ops-console",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Concept supervision console for automated-driving trials in Austria: a simulated fleet on real roads and a road-risk index from live public data.",
   "license": "MIT",
