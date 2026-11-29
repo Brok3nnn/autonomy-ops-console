@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest. This is a small portfolio project, so issues and focused pull requests are the best way to help.
+Thanks for your interest. This is a student team prototype, so issues and focused pull requests are the best way to help.
 
 ## Setup
 

@@ -2,6 +2,8 @@
 
 A browser-based supervision console for automated-driving trials in Austria: a simulated fleet on real roads, with a road-risk index built from live public weather and news data.
 
+Working prototype of a five-student team project in WU Vienna's Venture Building course (summer semester 2026).
+
 [![CI](https://github.com/Brok3nnn/autonomy-ops-console/actions/workflows/ci.yml/badge.svg)](https://github.com/Brok3nnn/autonomy-ops-console/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22-339933.svg)](package.json)
@@ -247,4 +249,4 @@ The code is [MIT](LICENSE) © 2026 Balint Vitan. The data files in `public/data/
 
 ## About
 
-We built it as a student team in WU Vienna's Venture Building course (summer semester 2026), as the working prototype of our project, with AI-assisted tooling. Maintained by [Balint Vitan](https://github.com/Brok3nnn).
+We are a team of five students. We built this console as the working prototype of our project in WU Vienna's Venture Building course (summer semester 2026), with AI-assisted tooling. The public Git history starts from a single squashed commit that we made for publishing; the development history before it is not in this repository. Maintained by [Balint Vitan](https://github.com/Brok3nnn).
