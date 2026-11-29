@@ -1,16 +1,22 @@
-// Local server: serves public/ and mounts the same handlers that Vercel
-// deploys from api/. Not used in production on Vercel.
+// Local server: serves public/ and mounts the handlers from lib/http.js that
+// Vercel deploys through api/. The road-risk feed gets an in-memory store in
+// place of the Vercel Runtime Cache; a long-lived process needs no waitUntil.
+// Not used in production on Vercel.
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import healthHandler from "./api/health.js";
-import roadRiskHandler from "./api/road-risk.js";
+import { createRoadRiskHandler, healthHandler } from "./lib/http.js";
+import { createMemoryStore, createRoadRiskFeed } from "./lib/road-risk.js";
 
 const PUBLIC_DIR = fileURLToPath(new URL("./public/", import.meta.url));
 
+function localRoadRiskHandler() {
+  return createRoadRiskHandler(createRoadRiskFeed({ store: createMemoryStore() }));
+}
+
 /** @param {{ health?: Function, roadRisk?: Function }} [handlers] injectable for tests */
-export function createApp({ health = healthHandler, roadRisk = roadRiskHandler } = {}) {
+export function createApp({ health = healthHandler, roadRisk = localRoadRiskHandler() } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.all("/api/health", health);

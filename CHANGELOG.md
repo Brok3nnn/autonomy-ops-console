@@ -6,8 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Each provider's last good reading is kept in the Vercel Runtime Cache for 6 hours. A cold function instance serves it at once as `cached`, with its age, instead of starting empty. Needs the new dependency `@vercel/functions`; the dev server uses an in-memory store.
+- `/api/road-risk` reports a provider as `pending` while its first request is in flight, and every provider has a `refreshing` flag. A response with a provider that is still loading or refreshing is sent with `Cache-Control: no-store`, so the CDN does not keep it.
+
 ### Fixed
 
+- The news and incident inputs of the road danger index get a reading. GDELT took 18 to 28 s to answer in our measurements, and every request was aborted after 2.5 s, so both inputs always read "unavailable · timed out". GDELT is now requested in the background with a 45 s timeout (`waitUntil` keeps the Vercel function running, `vercel.json` allows it 60 s), and `/api/road-risk` answers without waiting for it.
+- Requests to GDELT no longer fail after 10 s. Its TLS handshake alone took 10 to 16 s, longer than the fixed connect timeout of Node's `fetch`, so the feed now uses `node:https`.
 - The danger gauge's colour zones now change at 45 and 75, like the Stable, Watch closely and Emergency profile labels.
 - Transmission node actions no longer create road signals in Area Approval. Node ids are now TX-1 to TX-4, so they no longer match the zone codes A-01 to A-04.
 - The test suite passes on Node.js 22. The upstream-timeout test is no longer cancelled before its timer fires.
