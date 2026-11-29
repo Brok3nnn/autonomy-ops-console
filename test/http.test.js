@@ -4,7 +4,11 @@ import https from "node:https";
 import { Readable } from "node:stream";
 import { after, before, describe, it } from "node:test";
 import { createApp } from "../dev-server.js";
-import { ROAD_RISK_CACHE_CONTROL, createRoadRiskHandler } from "../lib/http.js";
+import {
+  ROAD_RISK_CACHE_CONTROL,
+  createRoadRiskHandler,
+  roadRiskCacheControl,
+} from "../lib/http.js";
 import { GDELT_URL, OPEN_METEO_URL } from "../lib/road-risk.js";
 
 /** Minimal stand-in for Node's ServerResponse. */
@@ -74,6 +78,33 @@ describe("road-risk handler", () => {
       assert.equal(res.statusCode, 200);
       assert.equal(res.headers["cache-control"], "no-store", gdelt.status);
       assert.deepEqual(JSON.parse(res.body), incomplete);
+    }
+  });
+
+  it("caches a snapshot with a failed provider only until its retry is due", async () => {
+    const failed = (retryAt) => ({
+      ...snapshot,
+      providers: {
+        ...snapshot.providers,
+        gdelt: { status: "unavailable", refreshing: false, retryAt },
+      },
+    });
+    const res = fakeResponse();
+    const handler = createRoadRiskHandler({
+      getSnapshot: async () => failed("2026-11-26T09:00:58.500Z"),
+    });
+    await handler({ method: "GET" }, res);
+    assert.equal(res.headers["cache-control"], "public, s-maxage=59");
+
+    // Two failed providers: the earlier retry counts. A retry in the past still gets a second.
+    const both = failed("2026-11-26T09:04:00.000Z");
+    both.providers.openMeteo = { status: "cached", retryAt: "2026-11-26T09:02:00.000Z" };
+    assert.equal(roadRiskCacheControl(both), "public, s-maxage=120");
+    assert.equal(roadRiskCacheControl(failed("2026-11-26T08:59:00.000Z")), "public, s-maxage=1");
+
+    // A retry later than the normal lifetime, no retry, or a malformed one: the normal header.
+    for (const retryAt of ["2026-11-26T09:30:00.000Z", null, "soon"]) {
+      assert.equal(roadRiskCacheControl(failed(retryAt)), ROAD_RISK_CACHE_CONTROL);
     }
   });
 

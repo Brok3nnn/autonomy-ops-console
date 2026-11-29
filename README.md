@@ -95,8 +95,8 @@ The two sources behave very differently. Open-Meteo answered in about 0.1 s in o
 - **Shared store.** Each provider's last good reading is kept for 6 hours in the Vercel Runtime Cache, so a cold function instance serves it at once as `cached`, with its age, and does not call an upstream that another instance refreshed within the refresh interval. A store that fails or takes longer than 0.5 s counts as a miss. The dev server uses an in-memory store, the tests use fakes.
 - **Per-provider cache.** Each provider keeps its value in memory with its own refresh interval (Open-Meteo 10 min, GDELT 15 min). Concurrent requests share one upstream call.
 - **Backoff.** After a failure a provider is not called again for 1, 2, 4 … up to 30 minutes. A `429` or `503` with `Retry-After` (seconds or HTTP date) waits at least that long. GDELT's plain-text rate-limit notice, which sometimes arrives with HTTP 200, counts as a rate limit. The page never forces a refresh, so GDELT gets at most one request per minute from an instance.
-- **CDN caching.** A complete response is sent with `Cache-Control: public, s-maxage=600, stale-while-revalidate=3600`, so on Vercel the function runs at most about once per 10 minutes per region. A response in which a provider is still `pending` or `refreshing` is sent with `no-store`, because a better one follows within seconds.
-- **Polling.** The browser polls the normal URL every 5 minutes. While a provider is `pending` or `refreshing` it asks again after 20 s, at most four times in a row, so the reading appears without a reload ([`public/js/risk-feed.js`](public/js/risk-feed.js)).
+- **CDN caching.** A complete response is sent with `Cache-Control: public, s-maxage=600, stale-while-revalidate=3600`, so on Vercel the function runs at most about once per 10 minutes per region. A response in which a provider is still `pending` or `refreshing` is sent with `no-store`, because a better one follows within seconds. A response with a failed provider is cached only until its retry is due (`s-maxage` is the time left), so that the next request reaches the function and starts the retry.
+- **Polling.** The browser polls the normal URL every 5 minutes. While a provider is `pending` or `refreshing` it asks again after 20 s, at most four times in a row, so the reading appears without a reload. After a failed upstream request it asks again when the retry is due ([`public/js/risk-feed.js`](public/js/risk-feed.js)).
 - **No `fetch` for upstream requests.** Node's `fetch` gives up when connecting takes longer than 10 s, and that limit cannot be changed without the `undici` package. GDELT's TLS handshake took longer than that, so the feed uses a small GET helper on `node:https` whose only limit is the caller's timeout.
 - **Degraded states.** A provider is `live` (value within its refresh interval), `cached` (older last good value, at most 6 hours), `pending` (no value yet, first request in flight) or `unavailable` (no value, last request failed). `refreshing` tells that a request is in flight. Every provider entry also carries `updatedAt`, `checkedAt`, `retryAt` and an `error` code (`timeout`, `rate-limited`, `network-error`, `invalid-response`, `http-<status>`). The panel shows each state as it is: "loading (the source can take about 20 s)", "cached · updated 12 min ago", or "unavailable" with the reason and the retry time.
 
@@ -195,8 +195,8 @@ npm run routes:fetch -- c12 c14 # selected corridors
 ## Testing and quality checks
 
 ```bash
-npm test               # node:test, 80 tests, no network access
-npm run test:coverage  # the same with coverage (95.94 % of lines in the loaded modules)
+npm test               # node:test, 82 tests, no network access
+npm run test:coverage  # the same with coverage (95.99 % of lines in the loaded modules)
 npm run lint           # ESLint
 npm run format:check   # Prettier
 npm run check          # all of the above, as in CI
